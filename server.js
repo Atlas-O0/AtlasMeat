@@ -34,9 +34,27 @@ if (SFU_REQUESTED) {
 const SFU_ON = !!sfu;
 
 const app = express();
-app.use(express.static(path.join(__dirname, 'public')));
+app.set('trust proxy', 'loopback');
+
+// Real client address. nginx proxies to 127.0.0.1 and forwards the original
+// address, so the forwarded header is only trusted when that hop is loopback.
+function clientIp(req) {
+  const sock = String((req.socket && req.socket.remoteAddress) || '').replace(/^::ffff:/, '');
+  const loopback = sock === '127.0.0.1' || sock === '::1';
+  const fwd = String(req.headers['x-real-ip'] || String(req.headers['x-forwarded-for'] || '').split(',')[0] || '').trim();
+  if (loopback && fwd) return fwd.replace(/^::ffff:/, '');
+  return sock;
+}
+
 app.get('/health', (req, res) => res.json({ ok: true }));
 app.get('/favicon.ico', (req, res) => res.status(204).end());
+
+// Blocked addresses get nothing at all: no page, no image, no signalling.
+app.use((req, res, next) => {
+  if (isBanned(clientIp(req))) return res.status(403).type('text/plain').send('Access blocked.');
+  next();
+});
+app.use(express.static(path.join(__dirname, 'public')));
 
 // ---- Chat images ----
 // Uploaded files are named by us and served with nosniff; only raster formats
@@ -265,6 +283,11 @@ try {
       ts INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS messages_channel_ts ON messages (channel_id, ts);
+    CREATE TABLE IF NOT EXISTS bans (
+      ip TEXT PRIMARY KEY,
+      reason TEXT,
+      created_at INTEGER NOT NULL
+    );
   `);
   try { db.exec('ALTER TABLE messages ADD COLUMN edited INTEGER NOT NULL DEFAULT 0'); }
   catch (_) { /* column already there */ }
@@ -288,6 +311,30 @@ function saveChannelRow(ch) {
 function deleteChannelRows(id) {
   dbRun('DELETE FROM messages WHERE channel_id = ?', [id]);
   dbRun('DELETE FROM channels WHERE id = ?', [id]);
+}
+
+// ---- IP bans (admin panel) ----
+function listBans() {
+  if (!db) return [];
+  try {
+    return db.prepare('SELECT ip, reason, created_at FROM bans ORDER BY created_at DESC').all()
+      .map((r) => ({ ip: r.ip, reason: r.reason || '', ts: r.created_at }));
+  } catch (_) { return []; }
+}
+function isBanned(ip) {
+  if (!db || !ip) return false;
+  try { return !!db.prepare('SELECT 1 AS hit FROM bans WHERE ip = ?').get(ip); }
+  catch (_) { return false; }
+}
+function banIp(ip, reason) {
+  dbRun(
+    `INSERT INTO bans (ip, reason, created_at) VALUES (?, ?, ?)
+     ON CONFLICT(ip) DO UPDATE SET reason = excluded.reason`,
+    [ip, String(reason || '').slice(0, 200), Date.now()]
+  );
+}
+function unbanIp(ip) {
+  dbRun('DELETE FROM bans WHERE ip = ?', [ip]);
 }
 function saveMessageRow(channelId, m) {
   dbRun(
@@ -388,6 +435,13 @@ function send(ws, msg) {
     try { ws.send(JSON.stringify(msg)); } catch (_) { /* ignore */ }
   }
 }
+// Disconnect a client for good (kick or ban). The close handler does the cleanup.
+function kickUser(user, reason) {
+  if (!user) return false;
+  send(user.ws, { type: 'kicked', message: reason || 'An admin removed you.' });
+  try { user.ws.close(4002, 'kicked'); } catch (_) { /* ignore */ }
+  return true;
+}
 function broadcast(msg) {
   const s = JSON.stringify(msg);
   for (const u of users.values()) {
@@ -422,6 +476,31 @@ function publicChannels() {
 }
 function broadcastState() {
   broadcast({ type: 'state', users: publicUsers(), channels: publicChannels() });
+}
+
+// ---- Admin-enforced audio ----
+// A forced mute/deafen is owned by the server, not the browser: the client's own
+// update messages cannot clear it, and it is remembered per address so a
+// reconnect does not shed it. Only the admin panel can lift it.
+const forcedAudio = new Map(); // ip -> { muted: bool, deafened: bool }
+
+function applyForcedAudio(user) {
+  const f = forcedAudio.get(user.ip);
+  user.forcedMute = !!(f && f.muted);
+  user.forcedDeafen = !!(f && f.deafened);
+  if (user.forcedMute) user.muted = true;
+  if (user.forcedDeafen) { user.deafened = true; user.muted = true; }
+  return user.forcedMute || user.forcedDeafen;
+}
+
+function setForcedAudio(ip, patch) {
+  const cur = forcedAudio.get(ip) || { muted: false, deafened: false };
+  if (typeof patch.muted === 'boolean') cur.muted = patch.muted;
+  if (typeof patch.deafened === 'boolean') cur.deafened = patch.deafened;
+  if (cur.deafened) cur.muted = true;
+  if (!cur.muted && !cur.deafened) forcedAudio.delete(ip);
+  else forcedAudio.set(ip, cur);
+  return cur;
 }
 
 function leaveChannel(user) {
@@ -470,10 +549,53 @@ function joinChannel(user, channelId, password) {
   if (sfu) sfu.syncChannel(user);
 }
 
+// ---- Owner admin panel (see admin.js) ----
+try {
+  require('./admin').attachAdmin({
+    app,
+    ctx: {
+      users,
+      channels,
+      send,
+      broadcastChannel,
+      broadcastState,
+      channelMembers,
+      deleteUploadFile,
+      deleteChannelRows,
+      saveChannelRow,
+      hashPassword,
+      dbRun,
+      db,
+      UPLOAD_DIR,
+      MAX_CHAT,
+      isBanned,
+      banIp,
+      unbanIp,
+      listBans,
+      clientIp,
+      kickUser,
+      applyForcedAudio,
+      setForcedAudio,
+      forcedAudio,
+      saveMessageRow,
+    },
+  });
+} catch (e) {
+  console.warn('admin panel unavailable:', e.message);
+}
+
 // ---- Connection handling ----
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
+  const ip = clientIp(req);
+  if (isBanned(ip)) {
+    try { ws.close(4003, 'banned'); } catch (_) { /* ignore */ }
+    return;
+  }
   const user = {
     id: newUserId(),
+    ip,
+    userAgent: String((req && req.headers && req.headers['user-agent']) || '').slice(0, 220),
+    connectedAt: Date.now(),
     name: null,
     nameKey: null,
     clientId: null,
@@ -482,10 +604,13 @@ wss.on('connection', (ws) => {
     channelId: null,
     muted: false,
     deafened: false,
+    forcedMute: false,
+    forcedDeafen: false,
     sharing: false,
     uploadToken: crypto.randomBytes(18).toString('hex'),
     uploadWindow: null,
   };
+  applyForcedAudio(user);
   users.set(user.id, user);
 
   ws.on('message', (raw) => {
@@ -535,6 +660,10 @@ wss.on('connection', (ws) => {
           uploadToken: user.uploadToken,
           sfu: SFU_ON,
         });
+        // Re-assert an admin mute/deafen after a reconnect.
+        if (user.forcedMute || user.forcedDeafen) {
+          send(ws, { type: 'admin-state', muted: !!user.muted, deafened: !!user.deafened });
+        }
         broadcastState();
         break;
       }
@@ -636,9 +765,14 @@ wss.on('connection', (ws) => {
         break;
       }
       case 'update': {
-        if (typeof msg.muted === 'boolean') user.muted = msg.muted;
-        if (typeof msg.deafened === 'boolean') user.deafened = msg.deafened;
+        // A forced flag wins over whatever the browser claims.
+        if (typeof msg.muted === 'boolean' && !user.forcedMute) user.muted = msg.muted;
+        if (typeof msg.deafened === 'boolean' && !user.forcedDeafen) user.deafened = msg.deafened;
+        if (user.forcedDeafen) user.muted = true;
         if (typeof msg.sharing === 'boolean') user.sharing = msg.sharing;
+        if (user.forcedMute || user.forcedDeafen) {
+          send(ws, { type: 'admin-state', muted: !!user.muted, deafened: !!user.deafened });
+        }
         broadcastState();
         break;
       }

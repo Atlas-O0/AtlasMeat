@@ -331,6 +331,12 @@ function connect(name) {
       returnToJoin('This session was opened somewhere else.');
       return;
     }
+    if (ev && (ev.code === 4002 || ev.code === 4003)) {
+      returnToJoin(ev.code === 4003
+        ? 'Your address was blocked by an admin.'
+        : 'An admin removed you from the room.');
+      return;
+    }
     cleanupPeers();
     scheduleReconnect();
   };
@@ -473,6 +479,27 @@ function route(msg) {
         row.classList.add('removing');
         setTimeout(() => row.remove(), 160);
       }
+      break;
+    }
+    case 'admin-state': {
+      // Forced by the admin panel: apply it and block the local toggles.
+      adminMute = !!msg.muted;
+      adminDeafen = !!msg.deafened;
+      state.muted = adminMute;
+      state.deafened = adminDeafen;
+      if (micTrack) micTrack.enabled = !(state.muted || state.deafened);
+      state.peers.forEach((p) => applyPeerVolume(p.id));
+      if (!state.deafened) unlockAudio();
+      pushUpdate();
+      renderControls(); renderMePanel(); updatePresence();
+      toast(adminDeafen ? 'An admin deafened you.'
+        : adminMute ? 'An admin muted your microphone.'
+        : 'An admin restored your audio.');
+      break;
+    }
+    case 'chat-cleared': {
+      if (msg.channelId !== state.channelId) break;
+      setMessages([]);
       break;
     }
     case 'chat-action-error':
@@ -2129,13 +2156,19 @@ $('#chatSend').addEventListener('click', (e) => {
 });
 
 /* ---------------- controls ---------------- */
+// Set by the admin panel; the local buttons refuse to undo it.
+let adminMute = false;
+let adminDeafen = false;
+
 function toggleMute() {
+  if (adminMute) { toast('An admin muted your microphone.', true); return; }
   state.muted = !state.muted;
   if (micTrack) micTrack.enabled = !(state.muted || state.deafened);
   pushUpdate();
   renderControls(); renderMePanel(); updatePresence();
 }
 function toggleDeafen() {
+  if (adminDeafen) { toast('An admin turned off your audio.', true); return; }
   state.deafened = !state.deafened;
   if (micTrack) micTrack.enabled = !(state.muted || state.deafened);
   state.peers.forEach((p) => applyPeerVolume(p.id));

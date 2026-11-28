@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>پنل مدیریت — AtlasMeat</title>
+<style>
+  :root {
+    --bg: #0b0d11;
+    --panel: #14181f;
+    --panel-2: #1b212b;
+    --line: #262e3a;
+    --text: #e6e9ef;
+    --muted: #8b95a7;
+    --accent: #5865f2;
+    --danger: #e05260;
+    --ok: #35b37e;
+    --warn: #e0a752;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.6 "Vazirmatn", "Segoe UI", Tahoma, sans-serif;
+  }
+  a { color: var(--accent); }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 20px 16px 60px; }
+  header {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding: 14px 18px; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 14px; margin-bottom: 16px;
+  }
+  header h1 { font-size: 16px; margin: 0; font-weight: 700; }
+  header .pill {
+    font-size: 12px; color: var(--muted); background: var(--panel-2);
+    border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px;
+  }
+  header .grow { flex: 1; }
+  button {
+    font: inherit; cursor: pointer; border-radius: 9px; border: 1px solid var(--line);
+    background: var(--panel-2); color: var(--text); padding: 6px 12px;
+    transition: background .15s, border-color .15s;
+  }
+  button:hover { background: #232b37; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: #4a56d6; }
+  button.danger { background: transparent; border-color: #4a2730; color: var(--danger); }
+  button.danger:hover { background: #2a1519; }
+  button.small { padding: 3px 9px; font-size: 12px; }
+  input, select, textarea {
+    font: inherit; background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px; outline: none;
+  }
+  input:focus, select:focus { border-color: var(--accent); }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+  .tabs button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    padding: 14px 16px; margin-bottom: 14px;
+  }
+  .card h2 { font-size: 14px; margin: 0 0 10px; font-weight: 700; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: right; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; }
+  tr:last-child td { border-bottom: none; }
+  .mono { font-family: ui-monospace, Consolas, monospace; direction: ltr; unicode-bidi: embed; }
+  .muted { color: var(--muted); }
+  .tag { font-size: 11px; border-radius: 999px; padding: 1px 8px; border: 1px solid var(--line); }
+  .tag.on { color: var(--ok); border-color: #1e4a37; background: #10231b; }
+  .tag.off { color: var(--muted); }
+  .tag.lock { color: var(--warn); border-color: #4a3a1e; background: #241d10; }
+  .empty { color: var(--muted); padding: 14px 4px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .row input[type="text"] { min-width: 190px; flex: 1; }
+  .msg { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); align-items: flex-start; }
+  .msg:last-child { border-bottom: none; }
+  .msg .who { min-width: 110px; font-weight: 600; }
+  .msg .body { flex: 1; word-break: break-word; }
+  .msg img { max-height: 90px; border-radius: 8px; border: 1px solid var(--line); display: block; margin-top: 6px; }
+  .msg .when { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+  .file { border: 1px solid var(--line); border-radius: 10px; padding: 8px; background: var(--panel-2); }
+  .file img { width: 100%; border-radius: 7px; display: block; margin-bottom: 6px; }
+  #login { max-width: 360px; margin: 12vh auto; }
+  #login h1 { font-size: 18px; margin: 0 0 4px; }
+  #login p { color: var(--muted); margin: 0 0 16px; font-size: 13px; }
+  #login input { width: 100%; margin-bottom: 10px; }
+  #login button { width: 100%; }
+  .err { color: var(--danger); font-size: 13px; min-height: 20px; margin-top: 8px; }
+  .hidden { display: none !important; }
+  .toast {
+    position: fixed; inset-inline-start: 20px; bottom: 20px; background: var(--panel-2);
+    border: 1px solid var(--line); border-inline-start: 3px solid var(--accent);
+    padding: 10px 14px; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.45);
+    transition: opacity .2s; z-index: 50;
+  }
+</style>
+</head>
+<body>
+
+<div id="login" class="card hidden">
+  <h1>پنل مدیریت AtlasMeat</h1>
+  <p>رمز مدیر را وارد کن.</p>
+  <input id="pw" type="password" placeholder="رمز" autocomplete="current-password" />
+  <button id="loginBtn" class="primary">ورود</button>
+  <div id="loginErr" class="err"></div>
+</div>
+
+<div id="panel" class="wrap hidden">
+  <header>
+    <h1>پنل مدیریت</h1>
+    <span class="pill" id="meIp">—</span>
+    <span class="pill" id="onlineCount">—</span>
+    <span class="grow"></span>
+    <label class="row muted" style="font-size:12px">
+      <input type="checkbox" id="auto" checked /> بروزرسانی خودکار
+    </label>
+    <button id="refreshBtn">رفرش</button>
+    <button id="logoutBtn" class="danger">خروج</button>
+  </header>
+
+  <div class="tabs">
+    <button data-tab="users" class="active">کاربران</button>
+    <button data-tab="chat">چت‌ها</button>
+    <button data-tab="channels">کانال‌ها</button>
+    <button data-tab="bans">بلاک‌ها <span id="banCount" class="pill">0</span></button>
+    <button data-tab="files">فایل‌ها</button>
+    <button data-tab="logs">لاگ سرور</button>
+  </div>
+
+  <!-- users -->
+  <section id="tab-users">
+    <div class="card">
+      <h2>کاربران متصل</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>نام</th><th>IP</th><th>کانال</th><th>میکروفن</th><th>اشتراک</th><th>اتصال</th><th>مرورگر</th><th></th>
+          </tr>
+        </thead>
+        <tbody id="usersBody"></tbody>
+      </table>
+      <div id="usersEmpty" class="empty hidden">فعلاً کسی وصل نیست.</div>
+    </div>
+    <div class="card">
+      <h2>بن دستی</h2>
+      <div class="row">
+        <input id="banIpInput" type="text" placeholder="IP مثلاً 1.2.3.4" class="mono" />
+        <input id="banReason" type="text" placeholder="دلیل (اختیاری)" />
+        <button id="banBtn" class="danger">بن کن</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- chat -->
+  <section id="tab-chat" class="hidden">
+    <div class="card">
+      <div class="row" style="margin-bottom:10px">
+        <select id="chatChannel"></select>
+        <span class="grow"></span>
+        <button id="clearChat" class="danger">پاک‌کردن کل چت</button>
+      </div>
+      <div class="row" style="margin-bottom:10px">
+        <input id="announceText" type="text" placeholder="پیام ادمین به همه کانال‌ها…" maxlength="500" />
+        <button id="announceBtn">ارسال به همه</button>
+      </div>
+      <div id="chatList"></div>
+    </div>
+  </section>
+
+  <!-- channels -->
+  <section id="tab-channels" class="hidden">
+    <div class="card">
+      <h2>کانال‌ها</h2>
+      <table>
+        <thead><tr><th>نام</th><th>کاربر</th><th>پیام</th><th>قفل</th><th></th></tr></thead>
+        <tbody id="channelsBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- bans -->
+  <section id="tab-bans" class="hidden">
+    <div class="card">
+      <h2>IP های بلاک‌شده</h2>
+      <div class="row" style="margin-bottom:10px">
+        <input id="banIp2" type="text" placeholder="IP برای بلاک، مثلاً 1.2.3.4" class="mono" />
+        <input id="banReason2" type="text" placeholder="دلیل (اختیاری)" />
+        <button id="banBtn2" class="danger">بلاک کن</button>
+      </div>
+      <table>
+        <thead><tr><th>IP</th><th>دلیل</th><th>زمان</th><th></th></tr></thead>
+        <tbody id="bansBody"></tbody>
+      </table>
+      <div id="bansEmpty" class="empty hidden">هیچ IP بلاکی نیست.</div>
+    </div>
+  </section>
+
+  <!-- logs -->
+  <section id="tab-logs" class="hidden">
+    <div class="card">
+      <h2>آخرین خطوط لاگ سرور</h2>
+      <div class="row" style="margin-bottom:10px">
+        <button id="logsRefresh">بروزرسانی لاگ</button>
+        <span class="grow"></span>
+        <span class="muted" style="font-size:12px">journalctl -u atlasmeat</span>
+      </div>
+      <pre id="logsBox" class="mono" style="max-height:60vh;overflow:auto;white-space:pre-wrap;font-size:12px;margin:0">—</pre>
+    </div>
+  </section>
+
+  <!-- files -->
+  <section id="tab-files" class="hidden">
+    <div class="card">
+      <h2>عکس‌های ذخیره‌شده</h2>
+      <div id="filesGrid" class="grid"></div>
+      <div id="filesEmpty" class="empty hidden">فایلی نیست.</div>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const $ = (sel) => document.querySelector(sel);
+  let state = { users: [], channels: [], bans: [], me: '' };
+  let activeTab = 'users';
+  let chatChannelId = '';
+  let timer = null;
+  let booted = false;
+
+  function toast(text, bad) {
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = text;
+    if (bad) el.style.borderInlineStartColor = 'var(--danger)';
+    document.body.appendChild(el);
+    setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 250); }, 2600);
+  }
+
+  async function api(path, body) {
+    const res = await fetch('/admin/api' + path, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (res.status === 401) { showLogin(); throw new Error('unauthorized'); }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+    return data;
+  }
+
+  function showLogin() {
+    $('#panel').classList.add('hidden');
+    $('#login').classList.remove('hidden');
+    if (timer) clearInterval(timer);
+    timer = null;
+  }
+  function showPanel() {
+    $('#login').classList.add('hidden');
+    $('#panel').classList.remove('hidden');
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    }[c]));
+  }
+  function when(ts) {
+    if (!ts) return '—';
+    const d = new Date(ts);
+    const pad = (n) => String(n).padStart(2, '0');
+    return pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+  function ago(ts) {
+    if (!ts) return '—';
+    const s = Math.floor((Date.now() - ts) / 1000);
+    if (s < 60) return s + ' ثانیه';
+    if (s < 3600) return Math.floor(s / 60) + ' دقیقه';
+    return Math.floor(s / 3600) + ' ساعت';
+  }
+  function bytes(n) {
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return (n / 1024).toFixed(0) + ' KB';
+    return (n / 1048576).toFixed(1) + ' MB';
+  }
+
+  /* ---------- rendering ---------- */
+  function renderUsers() {
+    const body = $('#usersBody');
+    body.innerHTML = '';
+    $('#usersEmpty').classList.toggle('hidden', state.users.length > 0);
+    for (const u of state.users) {
+      const tr = document.createElement('tr');
+      tr.innerHTML =
+        '<td>' + esc(u.name) + '</td>' +
+        '<td class="mono">' + esc(u.ip || '—') + '</td>' +
+        '<td>' + (u.channelName ? esc(u.channelName) : '<span class="muted">—</span>') + '</td>' +
+        '<td>' + (u.muted ? '<span class="tag off">' + (u.forcedMute ? 'بی‌صدا (اجباری)' : 'بی‌صدا') + '</span>'
+          : '<span class="tag on">روشن</span>') +
+          (u.forcedDeafen ? ' <span class="tag lock">دیفن اجباری</span>' : '') + '</td>' +
+        '<td>' + (u.sharing ? '<span class="tag on">اسکرین</span>' : '<span class="muted">—</span>') + '</td>' +
+        '<td class="muted">' + ago(u.connectedAt) + '</td>' +
+        '<td class="muted" style="font-size:12px">' + esc(u.ua) + '</td>' +
+        '<td class="row"></td>';
+      const cell = tr.lastElementChild;
+      const toggleAudio = async (patch, label) => {
+        try { await api('/user/audio', Object.assign({ userId: u.id }, patch)); toast(label); refresh(); }
+        catch (e) { toast(e.message, true); }
+      };
+      const mute = document.createElement('button');
+      mute.className = 'small';
+      mute.textContent = u.muted ? 'آن‌میوت' : 'میوت';
+      mute.title = u.muted ? 'برداشتن میوت اجباری' : 'بی‌صدا کردن اجباری';
+      mute.onclick = () => toggleAudio(
+        { muted: !u.muted, deafened: u.deafened },
+        u.muted ? 'میوت برداشته شد: ' + u.name : 'میوت شد: ' + u.name
+      );
+      const deaf = document.createElement('button');
+      deaf.className = 'small';
+      deaf.textContent = u.deafened ? 'آن‌پد' : 'دیفن';
+      deaf.title = u.deafened ? 'برداشتن دیفن' : 'قطع کامل صدا (دیفن)';
+      deaf.onclick = () => toggleAudio(
+        { deafened: !u.deafened, muted: u.deafened ? false : true },
+        u.deafened ? 'دیفن برداشته شد: ' + u.name : 'دیفن شد: ' + u.name
+      );
+      const kick = document.createElement('button');
+      kick.className = 'small'; kick.textContent = 'کیک';
+      kick.onclick = async () => {
+        try { await api('/kick', { userId: u.id }); toast('کیک شد: ' + u.name); refresh(); }
+        catch (e) { toast(e.message, true); }
+      };
+      const ban = document.createElement('button');
+      ban.className = 'small danger'; ban.textContent = 'بن IP';
+      ban.onclick = async () => {
+        if (!u.ip) return toast('IP معلوم نیست', true);
+        if (!confirm('IP «' + u.ip + '» بلاک شود؟')) return;
+        try { await api('/ban', { ip: u.ip, reason: 'ban from panel' }); toast('بلاک شد ' + u.ip); refresh(); }
+        catch (e) { toast(e.message, true); }
+      };
+      cell.append(mute, deaf, kick, ban);
+      body.appendChild(tr);
+    }
+  }
+
+  function renderChannels() {
+    const body = $('#channelsBody');
+    body.innerHTML = '';
+    const sel = $('#chatChannel');
+    const prev = chatChannelId;
+    sel.innerHTML = '';
+    for (const ch of state.channels) {
+      const opt = document.createElement('option');
+      opt.value = ch.id; opt.textContent = ch.name;
+      sel.appendChild(opt);
+
+      const tr = document.createElement('tr');
+      tr.innerHTML =
+        '<td>' + esc(ch.name) + '</td>' +
+        '<td class="mono">' + ch.members + '</td>' +
+        '<td class="mono">' + ch.messages + '</td>' +
+        '<td>' + (ch.locked ? '<span class="tag lock">قفل</span>' : '<span class="tag off">باز</span>') + '</td>' +
+        '<td class="row"></td>';
+      const cell = tr.lastElementChild;
+      const lock = document.createElement('button');
+      lock.className = 'small'; lock.textContent = ch.locked ? 'حذف رمز' : 'گذاشتن رمز';
+      lock.onclick = async () => {
+        const pw = ch.locked ? '' : prompt('رمز جدید برای «' + ch.name + '»:');
+        if (pw === null) return;
+        try { await api('/channel/password', { channelId: ch.id, password: pw }); toast('ذخیره شد'); refresh(); }
+        catch (e) { toast(e.message, true); }
+      };
+      const del = document.createElement('button');
+      del.className = 'small danger'; del.textContent = 'حذف کانال';
+      del.onclick = async () => {
+        if (!confirm('کانال «' + ch.name + '» و همهٔ پیام‌هایش حذف شود؟')) return;
+        try { await api('/channel/delete', { channelId: ch.id }); toast('حذف شد'); refresh(); }
+        catch (e) { toast(e.message, true); }
+      };
+      cell.append(lock, del);
+      body.appendChild(tr);
+    }
+    if (prev && state.channels.some((c) => c.id === prev)) sel.value = prev;
+    else chatChannelId = sel.value || '';
+  }
+
+  function renderBans() {
+    const body = $('#bansBody');
+    body.innerHTML = '';
+    $('#banCount').textContent = state.bans.length;
+    $('#bansEmpty').classList.toggle('hidden', state.bans.length > 0);
+    for (const b of state.bans) {
+      const tr = document.createElement('tr');
+      tr.innerHTML =
+        '<td class="mono">' + esc(b.ip) + '</td>' +
+        '<td>' + esc(b.reason || '—') + '</td>' +
+        '<td class="muted" style="font-size:12px">' + new Date(b.ts).toLocaleString('fa-IR') + '</td>' +
+        '<td></td>';
+      const un = document.createElement('button');
+      un.className = 'small'; un.textContent = 'رفع بلاک';
+      un.onclick = async () => {
+        try { await api('/unban', { ip: b.ip }); toast('رفع شد ' + b.ip); refresh(); }
+        catch (e) { toast(e.message, true); }
+      };
+      tr.lastElementChild.appendChild(un);
+      body.appendChild(tr);
+    }
+  }
+
+  async function renderChat() {
+    if (activeTab !== 'chat' || !chatChannelId) return;
+    let data;
+    try { data = await api('/messages?channel=' + encodeURIComponent(chatChannelId)); }
+    catch (_) { return; }
+    const list = $('#chatList');
+    list.innerHTML = '';
+    if (!data.messages.length) {
+      list.innerHTML = '<div class="empty">پیامی نیست.</div>';
+      return;
+    }
+    for (const m of data.messages) {
+      const el = document.createElement('div');
+      el.className = 'msg';
+      el.innerHTML =
+        '<div class="who">' + esc(m.name || '?') + '</div>' +
+        '<div class="body">' + (m.text ? esc(m.text) : '<span class="muted">(بدون متن)</span>') +
+          (m.image ? '<img src="' + esc(m.image) + '" alt="" loading="lazy" />' : '') + '</div>' +
+        '<div class="when">' + when(m.ts) + (m.edited ? ' ✎' : '') + '</div>' +
+        '<div></div>';
+      const del = document.createElement('button');
+      del.className = 'small danger'; del.textContent = 'حذف';
+      del.onclick = async () => {
+        if (!confirm('این پیام حذف شود؟')) return;
+        try { await api('/message/delete', { channelId: chatChannelId, id: m.id }); renderChat(); }
+        catch (e) { toast(e.message, true); }
+      };
+      el.lastElementChild.appendChild(del);
+      list.appendChild(el);
+    }
+  }
+
+  async function renderFiles() {
+    if (activeTab !== 'files') return;
+    let data;
+    try { data = await api('/uploads'); } catch (_) { return; }
+    const grid = $('#filesGrid');
+    grid.innerHTML = '';
+    $('#filesEmpty').classList.toggle('hidden', data.files.length > 0);
+    for (const f of data.files) {
+      const el = document.createElement('div');
+      el.className = 'file';
+      el.innerHTML =
+        '<img src="' + esc(f.url) + '" alt="" loading="lazy" />' +
+        '<div class="mono" style="font-size:12px">' + esc(f.name) + '</div>' +
+        '<div class="muted" style="font-size:12px">' + bytes(f.size) + ' · ' +
+          (f.used ? 'در چت' : 'بی‌استفاده') + '</div>';
+      const del = document.createElement('button');
+      del.className = 'small danger'; del.textContent = 'حذف فایل';
+      del.style.marginTop = '6px';
+      del.onclick = async () => {
+        if (!confirm('فایل حذف شود؟ پیام‌های مربوط هم پاک می‌شوند.')) return;
+        try { await api('/upload/delete', { name: f.name }); toast('حذف شد'); renderFiles(); refresh(); }
+        catch (e) { toast(e.message, true); }
+      };
+      el.appendChild(del);
+      grid.appendChild(el);
+    }
+  }
+
+  function renderAll() {
+    $('#meIp').textContent = 'IP من: ' + (state.me || '—');
+    const n = state.users.length;
+    $('#onlineCount').textContent = n + ' کاربر آنلاین';
+    renderUsers();
+    renderChannels();
+    renderBans();
+    renderChat();
+    renderFiles();
+  }
+
+  async function refresh() {
+    try {
+      state = await api('/state');
+      showPanel();
+      renderAll();
+      if (!booted) { booted = true; startAuto(); }
+    } catch (e) {
+      if (e.message !== 'unauthorized') toast('خطا در دریافت وضعیت: ' + e.message, true);
+    }
+  }
+
+  function startAuto() {
+    if (timer) clearInterval(timer);
+    timer = setInterval(() => { if ($('#auto').checked) refresh(); }, 5000);
+  }
+
+  /* ---------- events ---------- */
+  $('#loginBtn').onclick = async () => {
+    $('#loginErr').textContent = '';
+    try {
+      const res = await fetch('/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: $('#pw').value }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'ورود ناموفق');
+      $('#pw').value = '';
+      await refresh();
+    } catch (e) {
+      $('#loginErr').textContent = e.message;
+    }
+  };
+  $('#pw').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#loginBtn').click(); });
+
+  $('#logoutBtn').onclick = async () => {
+    try { await fetch('/admin/logout', { method: 'POST' }); } catch (_) {}
+    booted = false;
+    showLogin();
+  };
+  $('#refreshBtn').onclick = refresh;
+
+  document.querySelectorAll('.tabs button').forEach((btn) => {
+    btn.onclick = () => {
+      document.querySelectorAll('.tabs button').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      activeTab = btn.dataset.tab;
+      for (const id of ['users', 'chat', 'channels', 'bans', 'files', 'logs']) {
+        $('#tab-' + id).classList.toggle('hidden', id !== activeTab);
+      }
+      if (activeTab === 'chat') renderChat();
+      if (activeTab === 'files') renderFiles();
+      if (activeTab === 'logs') loadLogs();
+    };
+  });
+
+  $('#chatChannel').onchange = (e) => { chatChannelId = e.target.value; renderChat(); };
+
+  $('#clearChat').onclick = async () => {
+    if (!chatChannelId) return;
+    if (!confirm('همهٔ پیام‌های این کانال پاک شود؟')) return;
+    try {
+      const r = await api('/message/clear', { channelId: chatChannelId });
+      toast(r.removed + ' پیام پاک شد');
+      renderChat(); refresh();
+    } catch (e) { toast(e.message, true); }
+  };
+
+  async function banFrom(ipEl, reasonEl) {
+    const ip = ipEl.value.trim();
+    if (!ip) return toast('IP را وارد کن', true);
+    try {
+      const r = await api('/ban', { ip, reason: reasonEl.value.trim() });
+      ipEl.value = ''; reasonEl.value = '';
+      toast('بلاک شد ' + ip + (r.kicked ? ' (' + r.kicked + ' اتصال قطع شد)' : ''));
+      refresh();
+    } catch (e) { toast(e.message, true); }
+  }
+  $('#banBtn').onclick = () => banFrom($('#banIpInput'), $('#banReason'));
+  $('#banBtn2').onclick = () => banFrom($('#banIp2'), $('#banReason2'));
+
+  $('#announceBtn').onclick = async () => {
+    const text = $('#announceText').value.trim();
+    if (!text) return toast('متن پیام خالی است', true);
+    try {
+      const r = await api('/broadcast', { text });
+      $('#announceText').value = '';
+      toast('ارسال شد به: ' + r.channels.join(', '));
+      renderChat(); refresh();
+    } catch (e) { toast(e.message, true); }
+  };
+
+  async function loadLogs() {
+    const box = $('#logsBox');
+    box.textContent = 'در حال خواندن…';
+    try {
+      const res = await fetch('/admin/api/logs?n=200');
+      if (res.status === 401) return showLogin();
+      box.textContent = await res.text();
+    } catch (e) {
+      box.textContent = 'خطا: ' + e.message;
+    }
+  }
+  $('#logsRefresh').onclick = loadLogs;
+
+  refresh();
+})();
+</script>
+</body>
+</html>

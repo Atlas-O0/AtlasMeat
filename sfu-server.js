@@ -85,6 +85,9 @@ class Sfu {
       };
       this.log(`sfu ${s.user.id} publishes ${source.key} ${codec && codec.mimeType}`);
       track.onReceiveRtp.subscribe((rtp) => {
+        // Hard enforcement of an admin mute: this client's audio is never
+        // relayed to anyone while the flag is set, whatever its browser does.
+        if (source.kind === 'audio' && source.owner.user.forcedMute) return;
         let buf;
         try { buf = Buffer.from(rtp.serialize()); } catch (_) { return; }
         if (source.kind === 'video') {
